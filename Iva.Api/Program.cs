@@ -1,4 +1,6 @@
+using Iva.Application.DependencyInjection;
 using Iva.Infrastructure.DependencyInjection;
+
 namespace Iva.Api
 {
     public class Program
@@ -7,17 +9,16 @@ namespace Iva.Api
         {
             var builder = WebApplication.CreateBuilder(args);
 
-            // Add services to the container.
-
             builder.Services.AddControllers();
             // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-
-            builder.Services.AddInfrastructure(builder.Configuration);
             builder.Services.AddOpenApi();
+
+            builder.Services.AddApplication();
+            builder.Services.AddSingleton<Iva.Api.Diagnostics.HeardLog>();
+            builder.Services.AddInfrastructure(builder.Configuration);
 
             var app = builder.Build();
 
-            // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())
             {
                 app.MapOpenApi();
@@ -25,8 +26,11 @@ namespace Iva.Api
 
             app.UseHttpsRedirection();
 
-            app.UseAuthorization();
+            // wwwroot/index.html: yerel sohbet arayüzü
+            app.UseDefaultFiles();
+            app.UseStaticFiles();
 
+            app.UseAuthorization();
 
             app.MapControllers();
 

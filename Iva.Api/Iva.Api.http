@@ -1,6 +1,13 @@
-@Iva_Api_HostAddress = https://localhost:7022
+@Iva_Api_HostAddress = http://localhost:5028
 
+### 1) Yeni oturum: yanıttaki sessionId değerini aşağıya yaz
 POST {{Iva_Api_HostAddress}}/api/ai/chat
 Content-Type: application/json
 
-"Merhaba ?va, nas?ls?n?"
+{ "message": "Bugün çok yoruldum, biraz konuşalım" }
+
+### 2) Aynı oturumda önceki mesaja atıf
+POST {{Iva_Api_HostAddress}}/api/ai/chat
+Content-Type: application/json
+
+{ "sessionId": "BURAYA-SESSION-ID", "message": "Az önce neden yorgun olduğumu söylemiştim, hatırlıyor musun?" }

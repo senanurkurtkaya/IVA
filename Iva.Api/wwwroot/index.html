@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>IVA</title>
+<style>
+  :root {
+    --bg: #07080c;
+    --ink: #eef1f6;
+    --muted: #8a90a0;
+    --faint: #5a6070;
+    --line: rgba(255,255,255,.08);
+    --glass: rgba(255,255,255,.045);
+    --accent: #7fe0d0;
+    --accent-2: #8f8cff;
+    --warm: #ffb38a;
+    --danger: #ff7a7a;
+    --radius: 22px;
+    font-family: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; color: var(--ink); background: var(--bg); overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Arka plan: yavaşça kayan aurora */
+  .aurora { position: fixed; inset: -20%; z-index: 0; filter: blur(80px); opacity: .55; pointer-events: none; }
+  .aurora span { position: absolute; width: 50vmax; height: 50vmax; border-radius: 50%; mix-blend-mode: screen; animation: drift 28s ease-in-out infinite alternate; }
+  .aurora span:nth-child(1) { background: radial-gradient(circle, #1d5f5a 0%, transparent 65%); left: 10%; top: 15%; }
+  .aurora span:nth-child(2) { background: radial-gradient(circle, #2b2a6e 0%, transparent 65%); right: 5%; top: 30%; animation-duration: 34s; animation-delay: -8s; }
+  .aurora span:nth-child(3) { background: radial-gradient(circle, #4a2440 0%, transparent 65%); left: 35%; bottom: 0; animation-duration: 40s; animation-delay: -16s; }
+  @keyframes drift { 0% { transform: translate(0,0) scale(1); } 100% { transform: translate(6vmax,-4vmax) scale(1.15); } }
+
+  .app { position: relative; z-index: 1; height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+
+  /* Üst çubuk */
+  header { display: flex; align-items: center; justify-content: space-between; padding: 22px 28px; }
+  .brand { font-weight: 600; letter-spacing: .42em; font-size: 15px; display: flex; align-items: center; gap: 12px; }
+  .brand i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  .tools { display: flex; gap: 8px; align-items: center; }
+  .chip {
+    font-size: 12.5px; color: var(--muted); padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--glass); backdrop-filter: blur(12px); white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chip.warn { color: var(--warm); border-color: rgba(255,179,138,.3); }
+  .icon-btn {
+    width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass);
+    color: var(--ink); display: grid; place-items: center; cursor: pointer; backdrop-filter: blur(12px); transition: background .2s;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,.09); }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  /* Sahne */
+  .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; padding: 0 24px; }
+  .orb-wrap { position: relative; width: min(46vh, 420px); aspect-ratio: 1; }
+  canvas#orb { width: 100%; height: 100%; display: block; cursor: pointer; }
+  .state {
+    margin-top: 6px; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted);
+    height: 18px; transition: color .4s;
+  }
+  .state.live { color: var(--accent); }
+  .captions { margin-top: 26px; width: min(760px, 100%); text-align: center; min-height: 128px; }
+  .cap-user { font-size: 16px; color: var(--muted); min-height: 24px; transition: opacity .4s; }
+  .cap-iva {
+    margin-top: 10px; font-size: clamp(20px, 2.6vw, 28px); line-height: 1.45; font-weight: 400; letter-spacing: -.005em;
+    min-height: 40px; transition: opacity .5s, transform .5s;
+  }
+  .cap-iva.fade { opacity: 0; transform: translateY(6px); }
+  .cap-meta { margin-top: 10px; font-size: 12px; color: var(--faint); min-height: 16px; }
+  .cap-error { color: var(--danger); font-size: 14px; margin-top: 10px; }
+
+  /* Alt giriş alanı */
+  footer { padding: 18px 24px 28px; display: flex; justify-content: center; }
+  form.composer {
+    width: min(760px, 100%); display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 20px;
+    border-radius: 999px; border: 1px solid var(--line); background: rgba(16,18,26,.6); backdrop-filter: blur(18px);
+    box-shadow: 0 10px 40px rgba(0,0,0,.35); transition: border-color .3s;
+  }
+  form.composer:focus-within { border-color: rgba(127,224,208,.35); }
+  form.composer input {
+    flex: 1; background: none; border: 0; outline: 0; color: var(--ink); font: inherit; font-size: 16px; padding: 10px 0;
+  }
+  form.composer input::placeholder { color: var(--faint); }
+  .round {
+    width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+    color: #06110f; background: var(--accent); transition: transform .15s, opacity .2s, background .3s;
+  }
+  .round:hover { transform: scale(1.05); }
+  .round:disabled { opacity: .35; cursor: default; transform: none; }
+  .round.ghost { background: rgba(255,255,255,.08); color: var(--ink); }
+  .round.ghost.on { background: var(--accent); color: #06110f; }
+  .round svg { width: 20px; height: 20px; }
+
+  /* Geçmiş paneli */
+  aside.history {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 92vw); z-index: 5; padding: 22px;
+    background: rgba(10,11,16,.86); backdrop-filter: blur(22px); border-left: 1px solid var(--line);
+    transform: translateX(105%); transition: transform .35s cubic-bezier(.2,.8,.2,1); display: flex; flex-direction: column;
+  }
+  aside.history.open { transform: none; }
+  aside.history h2 { margin: 0 0 16px; font-size: 14px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+  .bubble { padding: 10px 14px; border-radius: 16px; font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; max-width: 92%; }
+  .bubble.user { align-self: flex-end; background: rgba(127,224,208,.12); }
+  .bubble.iva { align-self: flex-start; background: var(--glass); border: 1px solid var(--line); }
+  .bubble small { display: block; color: var(--faint); font-size: 11.5px; margin-bottom: 3px; }
+  .empty-log { color: var(--faint); font-size: 14px; }
+  .panel-actions { display: flex; gap: 8px; margin-top: 14px; }
+  .text-btn { background: none; border: 1px solid var(--line); color: var(--muted); padding: 8px 12px; border-radius: 12px; cursor: pointer; font: inherit; font-size: 13px; }
+  .text-btn:hover { color: var(--ink); }
+
+  /* Ayarlar */
+  .settings {
+    position: fixed; top: 70px; right: 28px; z-index: 6; width: 290px; padding: 16px; border-radius: 18px;
+    background: rgba(14,15,22,.92); border: 1px solid var(--line); backdrop-filter: blur(20px);
+    display: none; flex-direction: column; gap: 14px; font-size: 14px;
+  }
+  .settings.open { display: flex; }
+  .toggle { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; }
+  .toggle small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
+  .switch { position: relative; width: 40px; height: 24px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: 999px; background: rgba(255,255,255,.14); transition: background .25s; }
+  .switch span::after { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: transform .25s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(16px); }
+
+  /* Başlangıç ekranı */
+  .intro {
+    position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(7,8,12,.55);
+    backdrop-filter: blur(6px); transition: opacity .6s;
+  }
+  .intro.hidden { opacity: 0; pointer-events: none; }
+  .intro-card { text-align: center; max-width: 440px; padding: 24px; }
+  .intro-card h1 { font-weight: 300; font-size: 40px; letter-spacing: .5em; margin: 0 0 14px; padding-left: .5em; }
+  .intro-card p { color: var(--muted); line-height: 1.6; margin: 0 0 26px; }
+  .cta {
+    padding: 14px 26px; border-radius: 999px; border: 0; cursor: pointer; font: inherit; font-size: 16px; font-weight: 600;
+    background: linear-gradient(120deg, var(--accent), var(--accent-2)); color: #07080c; box-shadow: 0 10px 40px rgba(127,224,208,.25);
+  }
+  .intro-card .alt { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 14px; text-decoration: underline; }
+
+  @media (prefers-reduced-motion: reduce) { .aurora span { animation: none; } }
+  @media (max-width: 600px) { header { padding: 16px; } .chip { display: none; } }
+</style>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+<div class="app">
+  <header>
+    <div class="brand"><i></i>IVA</div>
+    <div class="tools">
+      <span class="chip" id="health">Bağlanıyor…</span>
+      <button class="icon-btn" id="settingsBtn" title="Ayarlar" aria-label="Ayarlar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
+      <button class="icon-btn" id="historyBtn" title="Konuşma geçmişi" aria-label="Konuşma geçmişi">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h9"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="orb-wrap"><canvas id="orb" aria-label="IVA" title="Tıkla: IVA dinlesin"></canvas></div>
+    <div class="state" id="state">&nbsp;</div>
+    <div class="captions" aria-live="polite">
+      <div class="cap-user" id="capUser"></div>
+      <div class="cap-iva" id="capIva"></div>
+      <div class="cap-meta" id="capMeta"></div>
+      <div class="cap-error" id="capError"></div>
+    </div>
+  </main>
+
+  <footer>
+    <form class="composer" id="composer" autocomplete="off">
+      <input id="text" placeholder="Yaz, “IVA” de ya da boşluk tuşunu basılı tutup konuş…" aria-label="Mesaj">
+      <button type="button" class="round ghost" id="micBtn" title="Şimdi dinle (uyandırma kelimesi olmadan)" aria-label="Şimdi dinle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <button type="submit" class="round" id="sendBtn" title="Gönder" aria-label="Gönder">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </form>
+  </footer>
+</div>
+
+<aside class="history" id="history" aria-label="Konuşma geçmişi">
+  <h2>Bu oturum <button class="icon-btn" id="closeHistory" aria-label="Kapat">✕</button></h2>
+  <div class="log" id="log"><div class="empty-log">Henüz konuşmadık. “IVA” diye seslen ya da bir şey yaz.</div></div>
+  <div class="panel-actions"><button class="text-btn" id="resetBtn">Yeni oturum başlat</button></div>
+</aside>
+
+<div class="settings" id="settings">
+  <label class="toggle"><span>“IVA” ile uyandır<small>Mikrofon açık kalır; ses yalnızca bu bilgisayarda işlenir.</small></span>
+    <span class="switch"><input type="checkbox" id="wakeToggle" checked><span></span></span></label>
+  <label class="toggle"><span>Yanıtları sesli oku<small>Yazdığın mesajlar için de geçerli.</small></span>
+    <span class="switch"><input type="checkbox" id="voiceToggle" checked><span></span></span></label>
+  <label class="toggle"><span>Zil sesi<small>IVA seni duyduğunda kısa bir ses.</small></span>
+    <span class="switch"><input type="checkbox" id="chimeToggle" checked><span></span></span></label>
+  <label class="toggle"><span>Tanılama<small>Yok sayılan cümleleri geçmiş panelinde gösterir. Yalnızca geliştirme modunda çalışır.</small></span>
+    <span class="switch"><input type="checkbox" id="debugToggle"><span></span></span></label>
+</div>
+
+<div class="intro" id="intro">
+  <div class="intro-card">
+    <h1>IVA</h1>
+    <p>“IVA” diye seslen, sonra ne istediğini söyle. Örneğin <em>“IVA, hesap makinesini aç”</em>.<br>
+       Ortam gürültülüyse <strong>boşluk tuşunu basılı tutup</strong> konuş, bırakınca gönderilir.<br>
+       Sesin bu bilgisayardan dışarı çıkmaz.</p>
+    <button class="cta" id="startBtn">IVA'yı uyandır</button>
+    <button class="alt" id="textOnlyBtn">Yalnızca yazarak devam et</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const ui = {
+    state: $('state'), capUser: $('capUser'), capIva: $('capIva'), capMeta: $('capMeta'), capError: $('capError'),
+    text: $('text'), sendBtn: $('sendBtn'), micBtn: $('micBtn'), log: $('log'), health: $('health'),
+    wake: $('wakeToggle'), voice: $('voiceToggle'), chime: $('chimeToggle'), debug: $('debugToggle')
+  };
+
+  // ------------------------------------------------------------------
+  // Durum
+  //   off       : mikrofon kapalı (yalnızca yazı)
+  //   idle      : "IVA" kelimesini bekliyor
+  //   awake     : uyandı, sıradaki cümleyi bekliyor (8 sn)
+  //   capturing : konuşma kaydediliyor
+  //   thinking  : sunucu çalışıyor
+  //   speaking  : IVA konuşuyor
+  // ------------------------------------------------------------------
+  const AWAKE_MS = 8000;
+  let mode = 'off';
+  let sessionId = null;
+  let awakeUntil = 0;
+  let segmentAwake = false;     // kayıt başladığında IVA uyanık mıydı
+  let micReady = false;
+  let checking = false;          // uyanık değilken duyulan bir cümlenin "IVA" içerip içermediğine bakılıyor
+
+  const labels = {
+    off: 'Yazarak konuşabilirsin',
+    idle: '“IVA” de ya da boşluğa basılı tut',
+    awake: 'Seni dinliyorum…',
+    capturing: 'Dinliyorum…',
+    thinking: 'Düşünüyorum…',
+    speaking: ''
+  };
+
+  function setMode(next) {
+    mode = next;
+    ui.state.textContent = (next === 'idle' && !ui.wake.checked)
+      ? 'Konuşmak için boşluğa basılı tut'
+      : (labels[next] || ' ');
+    ui.state.classList.toggle('live', next === 'awake' || next === 'capturing');
+    ui.micBtn.classList.toggle('on', next === 'awake' || (next === 'capturing' && segmentAwake));
+    ui.sendBtn.disabled = next === 'thinking';
+  }
+
+  function isAwake() { return Date.now() < awakeUntil; }
+
+  function wakeUp() {
+    awakeUntil = Date.now() + AWAKE_MS;
+    if (mode === 'idle' || mode === 'off' || mode === 'awake') setMode('awake');
+    if (ui.chime.checked) chime();
+  }
+
+  function settleAfterReply(keepListening) {
+    checking = false;
+    if (!micReady) { setMode('off'); return; }
+    // IVA bir soru sorduysa, "IVA" demeden cevap verebilmen için kısa süre uyanık kal.
+    if (keepListening) { awakeUntil = Date.now() + AWAKE_MS; setMode('awake'); }
+    else { awakeUntil = 0; setMode('idle'); }
+  }
+
+  setInterval(() => {
+    if (mode === 'awake' && !isAwake()) setMode('idle');
+  }, 250);
+
+  // ------------------------------------------------------------------
+  // Altyazı ve geçmiş
+  // ------------------------------------------------------------------
+  const sec = (ms) => (ms / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' sn';
+
+  function metaLine(r) {
+    const parts = [];
+    if (r.action) parts.push(r.action + (r.actionSucceeded ? ' ✓' : ' ✗'));
+    if (r.speechToTextMs) parts.push('ses→metin ' + sec(r.speechToTextMs));
+    if (r.firstSoundMs) parts.push('ilk cümle ' + sec(r.firstSoundMs));
+    if (r.replyMs) parts.push('tüm yanıt ' + sec(r.replyMs));
+    if (r.textToSpeechMs) parts.push('seslendirme ' + sec(r.textToSpeechMs));
+    return parts.join('  ·  ');
+  }
+
+  function showUser(text) {
+    ui.capError.textContent = '';
+    ui.capUser.textContent = text ? '“' + text + '”' : '';
+  }
+
+  function showIva(text, meta) {
+    ui.capIva.classList.add('fade');
+    setTimeout(() => {
+      ui.capIva.textContent = text;
+      ui.capMeta.textContent = meta || '';
+      ui.capIva.classList.remove('fade');
+    }, 180);
+  }
+
+  function showError(text) { ui.capError.textContent = text; }
+
+  function logBubble(kind, text, meta) {
+    const empty = ui.log.querySelector('.empty-log');
+    if (empty) empty.remove();
+    const b = document.createElement('div');
+    b.className = 'bubble ' + kind;
+    const s = document.createElement('small');
+    s.textContent = (kind === 'user' ? 'Sen' : 'IVA') + (meta ? ' · ' + meta : '');
+    b.append(s, document.createTextNode(text));
+    ui.log.appendChild(b);
+    ui.log.scrollTop = ui.log.scrollHeight;
+  }
+
+  // IVA'nın onay beklediği sorular ("…açmamı ister misin?", "ne not almamı istersin?").
+  // Yalnızca bunlardan sonra "IVA" demeden cevap verilebilir; diğer sorularda oda sesi yanlışlıkla işlenmesin.
+  const needsConfirmation = (t) => /(ister misin|istersin)\?\s*$/i.test((t || '').trim());
+
+  // ------------------------------------------------------------------
+  // Ses: tek AudioContext hem mikrofon hem çalma için
+  // ------------------------------------------------------------------
+  let ctx = null, analyser = null, micLevel = 0, outLevel = 0;
+  const levelBuf = new Uint8Array(256);
+
+  function ensureContext() {
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  function chime() {
+    const c = ensureContext(), t = c.currentTime;
+    [[880, 0], [1320, 0.09]].forEach(([f, d]) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t + d);
+      g.gain.linearRampToValueAtTime(0.12, t + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.35);
+      o.connect(g).connect(c.destination);
+      o.start(t + d); o.stop(t + d + 0.4);
+    });
+  }
+
+  // IVA konuştuktan sonra hoparlör yankısı mikrofona girmesin diye bir süre dinleme.
+  const ECHO_GUARD_MS = 900;
+  let echoGuardUntil = 0;
+
+  async function playWav(arrayBuffer) {
+    const c = ensureContext();
+    const buffer = await c.decodeAudioData(arrayBuffer);
+    return new Promise((resolve) => {
+      const src = c.createBufferSource();
+      src.buffer = buffer;
+      src.connect(analyser);
+      src.onended = () => { echoGuardUntil = Date.now() + ECHO_GUARD_MS; resolve(); };
+      setMode('speaking');
+      src.start();
+    });
+  }
+
+  const b64ToBuffer = (b64) => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)).buffer;
+
+  async function speakText(text, onSynthesized) {
+    try {
+      const t = performance.now();
+      const res = await fetch('/api/ai/speak', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text })
+      });
+      if (!res.ok) { showError('Sesli okuma yapılamadı: ' + await readError(res)); return; }
+      const wav = await res.arrayBuffer();
+      if (onSynthesized) onSynthesized(Math.round(performance.now() - t));
+      await playWav(wav);
+    } catch (e) { showError('Sesli okuma yapılamadı: ' + e.message); }
+  }
+
+  // ------------------------------------------------------------------
+  // Mikrofon + konuşma algılama (VAD)
+  // Enerji tabanlı: ortam gürültüsünü öğrenir, konuşma başlayınca kayda alır,
+  // ~0,8 sn sessizlikte bitirir. IVA düşünürken/konuşurken gelen ses atılır (yankı olmasın).
+  // ------------------------------------------------------------------
+  const TARGET_RATE = 16000;
+  const vad = { noise: 0.004, speaking: false, silentMs: 0, speechMs: 0, chunks: [], preroll: [] };
+  const PREROLL_CHUNKS = 4, END_SILENCE_MS = 800, MIN_SPEECH_MS = 500, MAX_SEGMENT_MS = 10000;
+
+  async function startMic() {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Bu tarayıcı mikrofonu desteklemiyor.');
+    const c = ensureContext();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+    const source = c.createMediaStreamSource(stream);
+    const node = c.createScriptProcessor(2048, 1, 1);
+    const mute = c.createGain(); mute.gain.value = 0;
+    const chunkMs = 2048 / c.sampleRate * 1000;
+
+    node.onaudioprocess = (e) => {
+      const data = e.inputBuffer.getChannelData(0);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+      const rms = Math.sqrt(sum / data.length);
+      micLevel = micLevel * 0.7 + Math.min(1, rms * 12) * 0.3;
+      vad.lastRate = c.sampleRate;
+
+      if (pushToTalk) {
+        vad.chunks.push(new Float32Array(data));
+        vad.speechMsPtt = (vad.chunks.length * chunkMs);
+        if (vad.speechMsPtt >= 30000) stopPushToTalk();   // en fazla 30 sn
+        return;
+      }
+
+      // IVA meşgulken dinleme
+      if (checking || mode === 'thinking' || mode === 'speaking' || mode === 'off' || Date.now() < echoGuardUntil) { resetVad(); return; }
+      // Uyandırma kapalıysa yalnızca uyanıkken dinle
+      if (!ui.wake.checked && !isAwake() && !vad.speaking) { resetVad(); return; }
+
+      const copy = new Float32Array(data);
+      // Uyanıkken (IVA demeden dinlerken) eşik biraz daha yüksek: oda gürültüsü konuşma sanılmasın.
+      const threshold = Math.max(vad.noise * (isAwake() ? 4 : 3.2), isAwake() ? 0.018 : 0.012);
+
+      if (!vad.speaking) {
+        vad.preroll.push(copy);
+        if (vad.preroll.length > PREROLL_CHUNKS) vad.preroll.shift();
+        if (rms > threshold) {
+          vad.speaking = true; vad.silentMs = 0; vad.speechMs = 0;
+          vad.chunks = vad.preroll.slice(); vad.preroll = [];
+          segmentAwake = isAwake();
+          setMode('capturing');
+        } else {
+          vad.noise = vad.noise * 0.97 + rms * 0.03;   // ortam gürültüsünü öğren
+        }
+        return;
+      }
+
+      vad.chunks.push(copy);
+      vad.speechMs += chunkMs;
+      vad.silentMs = rms > threshold * 0.7 ? 0 : vad.silentMs + chunkMs;
+
+      if (vad.silentMs >= END_SILENCE_MS || vad.speechMs >= MAX_SEGMENT_MS) {
+        const voiced = vad.speechMs - vad.silentMs;
+        const chunks = vad.chunks;
+        resetVad();
+        if (voiced < MIN_SPEECH_MS) { setMode(isAwake() ? 'awake' : 'idle'); return; }
+        const wav = encodeWav(downsample(merge(chunks), c.sampleRate, TARGET_RATE), TARGET_RATE);
+        sendSegment(wav, segmentAwake || isAwake());
+      }
+    };
+
+    source.connect(node); node.connect(mute); mute.connect(c.destination);
+    micReady = true;
+  }
+
+  // Bas-konuş: boşluk tuşu basılıyken kaydeder, bırakınca gönderir. Gürültülü ortamda en güvenilir yol.
+  let pushToTalk = false;
+
+  function startPushToTalk() {
+    if (!micReady || pushToTalk || mode === 'thinking' || mode === 'speaking' || checking) return;
+    pushToTalk = true;
+    vad.speaking = true; vad.chunks = []; vad.speechMs = 0; vad.silentMs = 0; vad.speechMsPtt = 0;
+    segmentAwake = true;
+    setMode('capturing');
+    ui.state.textContent = 'Dinliyorum… bırakınca gönderilir';
+  }
+
+  function stopPushToTalk() {
+    if (!pushToTalk) return;
+    pushToTalk = false;
+    const chunks = vad.chunks;
+    resetVad();
+    if (vad.lastRate && chunks.length && vad.speechMsPtt >= MIN_SPEECH_MS) {
+      const wav = encodeWav(downsample(merge(chunks), vad.lastRate, TARGET_RATE), TARGET_RATE);
+      sendSegment(wav, true);
+    } else {
+      settleAfterReply(false);
+    }
+  }
+
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.repeat || e.target === ui.text) return;
+    e.preventDefault();
+    startPushToTalk();
+  });
+  addEventListener('keyup', (e) => {
+    if (e.code !== 'Space' || e.target === ui.text) return;
+    e.preventDefault();
+    stopPushToTalk();
+  });
+
+  function resetVad() { vad.speaking = false; vad.chunks = []; vad.silentMs = 0; vad.speechMs = 0; }
+
+  function merge(chunks) {
+    const out = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+    let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
+    return out;
+  }
+
+  function downsample(buf, from, to) {
+    if (from === to) return buf;
+    const ratio = from / to, len = Math.floor(buf.length / ratio), out = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      const s = Math.floor(i * ratio), e = Math.min(Math.floor((i + 1) * ratio), buf.length);
+      let sum = 0; for (let j = s; j < e; j++) sum += buf[j];
+      out[i] = sum / Math.max(1, e - s);
+    }
+    return out;
+  }
+
+  function encodeWav(samples, rate) {
+    const buf = new ArrayBuffer(44 + samples.length * 2), v = new DataView(buf);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+    v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data');
+    v.setUint32(40, samples.length * 2, true);
+    for (let i = 0, o = 44; i < samples.length; i++, o += 2) {
+      const s = Math.max(-1, Math.min(1, samples[i])); v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  async function readError(res) {
+    try { const j = await res.json(); return j.error || j.speechError || ('Sunucu hatası (' + res.status + ')'); }
+    catch { return 'Sunucu hatası (' + res.status + ')'; }
+  }
+
+  async function sendSegment(wav, awake) {
+    // Uyanıkken düşünme görünümüne geç. Uyanık değilken arayüz sakin kalır; metin,
+    // "IVA" dendiği anlaşılana kadar gösterilmez (odadaki diğer konuşmalar ekrana düşmez).
+    if (awake) setMode('thinking');
+    else { checking = true; setMode('idle'); ui.state.textContent = 'Duydum…'; }
+    let r = null, res = null;
+    try {
+      const form = new FormData();
+      form.append('audio', wav, 'parca.wav');
+      form.append('awake', awake ? 'true' : 'false');
+      form.append('respond', 'false');
+      if (ui.debug.checked) form.append('debug', 'true');
+      if (sessionId) form.append('sessionId', sessionId);
+      res = await fetch('/api/ai/listen', { method: 'POST', body: form });
+      try { r = await res.json(); } catch { }
+    } catch (e) {
+      showError('IVA sunucusuna ulaşılamadı: ' + e.message);
+      settleAfterReply(false); return;
+    }
+
+    if (r?.sessionId) sessionId = r.sessionId;
+
+    if (!res.ok) {
+      if (r?.transcript) { showUser(r.transcript); logBubble('user', r.transcript); }
+      showError(r?.error || r?.speechError || ('Sunucu hatası (' + res.status + ')'));
+      settleAfterReply(false); return;
+    }
+
+    switch (r.status) {
+      case 'ignored':
+        if (ui.debug.checked && r.transcript !== undefined && r.transcript !== null)
+          logBubble('user', r.transcript || '(boş)', 'yok sayıldı · ' + sec(r.speechToTextMs));
+        settleAfterReply(false); return;
+      case 'busy':
+        if (ui.debug.checked) logBubble('user', '(Whisper meşguldü, atlandı)', 'tanılama');
+        settleAfterReply(false); return;
+      case 'heard':
+        checking = false;
+        await askIva(r.transcript, 'ses', r.speechToTextMs);
+        return;
+      case 'empty':
+        settleAfterReply(true); return;
+      case 'wake':
+        if (ui.debug.checked) logBubble('user', r.transcript || 'IVA', 'uyandırma · ' + sec(r.speechToTextMs));
+        checking = false; setMode('idle'); wakeUp(); return;
+      case 'reply': {
+        showUser(r.transcript);
+        logBubble('user', r.transcript, 'ses');
+        const meta = metaLine(r);
+        showIva(r.reply, meta);
+        logBubble('iva', r.reply, meta);
+        if (r.audioBase64 && ui.voice.checked) await playWav(b64ToBuffer(r.audioBase64)).catch(() => {});
+        else if (r.speechError) showError('Sesli yanıt oynatılamadı: ' + r.speechError);
+        settleAfterReply(needsConfirmation(r.reply));
+        return;
+      }
+      default:
+        settleAfterReply(false);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Yazılı sohbet
+  // ------------------------------------------------------------------
+  // Mesajı IVA'ya sorar. Yanıt cümle cümle gelir; her cümle hazır olur olmaz seslendirilir.
+  async function askIva(message, source, sttMs) {
+    showUser(message);
+    logBubble('user', message, source);
+    setMode('thinking');
+    ui.capIva.textContent = '';
+    ui.capMeta.textContent = '';
+
+    const started = performance.now();
+    let replyText = '', firstSoundMs = 0, done = null, failure = null;
+    let playChain = Promise.resolve();
+
+    try {
+      const res = await fetch('/api/ai/chat/stream', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId, message, speak: ui.voice.checked })
+      });
+      if (!res.ok || !res.body) { showError(await readError(res)); settleAfterReply(false); return; }
+
+      const reader = res.body.getReader(), decoder = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done: finished } = await reader.read();
+        if (finished) break;
+        buf += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === 'start') {
+            sessionId = ev.sessionId;
+          } else if (ev.type === 'sentence') {
+            replyText = replyText ? replyText + ' ' + ev.text : ev.text;
+            ui.capIva.textContent = replyText;
+            if (!firstSoundMs) firstSoundMs = Math.round(performance.now() - started);
+            if (ev.audioBase64) {
+              const audio = b64ToBuffer(ev.audioBase64);
+              playChain = playChain.then(() => playWav(audio)).catch(() => {});
+            } else if (ev.speechError) {
+              showError('Sesli yanıt oynatılamadı: ' + ev.speechError);
+            }
+          } else if (ev.type === 'done') {
+            done = ev;
+          } else if (ev.type === 'error') {
+            failure = ev.error;
+          }
+        }
+      }
+
+      if (failure) { showError(failure); await playChain; settleAfterReply(false); return; }
+
+      const meta = metaLine({
+        action: done?.action, actionSucceeded: done?.actionSucceeded,
+        speechToTextMs: sttMs, firstSoundMs, replyMs: done?.replyMs
+      });
+      ui.capMeta.textContent = meta;
+      logBubble('iva', replyText || done?.reply || '', meta);
+      await playChain;
+      settleAfterReply(needsConfirmation(replyText));
+    } catch (err) {
+      showError('IVA sunucusuna ulaşılamadı: ' + err.message);
+      await playChain;
+      settleAfterReply(false);
+    }
+  }
+
+  $('composer').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const message = ui.text.value.trim();
+    if (!message || mode === 'thinking' || mode === 'speaking') return;
+    ui.text.value = '';
+    await askIva(message);
+    ui.text.focus();
+  });
+
+  // Mikrofon düğmesi ve küreye tıklamak = "IVA" demek gibi
+  async function manualWake() {
+    if (!micReady) { await enableVoice(); if (!micReady) return; }
+    if (mode === 'thinking' || mode === 'speaking') return;
+    wakeUp();
+  }
+  ui.micBtn.addEventListener('click', manualWake);
+  $('orb').addEventListener('click', manualWake);
+
+  // ------------------------------------------------------------------
+  // Başlangıç, paneller, ayarlar
+  // ------------------------------------------------------------------
+  async function enableVoice() {
+    try {
+      await startMic();
+      setMode('idle');
+    } catch (e) {
+      micReady = false;
+      setMode('off');
+      showError('Mikrofona erişilemedi (' + (e.name || e.message) + '). Yazarak konuşmaya devam edebilirsin. ' +
+                'Sesli kullanım için adres çubuğundaki kilit simgesinden mikrofon iznini aç.');
+    }
+  }
+
+  $('startBtn').addEventListener('click', async () => {
+    $('intro').classList.add('hidden');
+    await enableVoice();
+    if (micReady) showIva('Merhaba, ben IVA. Bir şey istediğinde “IVA” diye seslenmen yeterli.');
+  });
+  $('textOnlyBtn').addEventListener('click', () => {
+    $('intro').classList.add('hidden');
+    setMode('off');
+    ui.text.focus();
+  });
+
+  const history = $('history'), settings = $('settings');
+  $('historyBtn').addEventListener('click', () => history.classList.toggle('open'));
+  $('closeHistory').addEventListener('click', () => history.classList.remove('open'));
+  $('settingsBtn').addEventListener('click', (e) => { e.stopPropagation(); settings.classList.toggle('open'); });
+  document.addEventListener('click', (e) => { if (!settings.contains(e.target)) settings.classList.remove('open'); });
+  ui.wake.addEventListener('change', () => { if (micReady && mode === 'idle') setMode('idle'); });
+
+  $('resetBtn').addEventListener('click', async () => {
+    if (sessionId) await fetch('/api/ai/session/' + encodeURIComponent(sessionId), { method: 'DELETE' }).catch(() => {});
+    sessionId = null;
+    ui.log.innerHTML = '<div class="empty-log">Yeni oturum. “IVA” diye seslen ya da bir şey yaz.</div>';
+    showUser(''); showIva(''); ui.capError.textContent = '';
+  });
+
+  fetch('/api/health').then((r) => r.json()).then((h) => {
+    const missing = [];
+    if (!h.ollamaReachable) missing.push('Ollama kapalı');
+    else if (!h.ollamaModelInstalled) missing.push(h.ollamaModel + ' indirilmemiş');
+    if (!h.whisperModelFound) missing.push('Whisper modeli yok');
+    if (!h.whisperWakeModelFound) missing.push('ggml-base.bin yok (IVA kontrolü yavaş)');
+    if (!h.piperFound || !h.voiceFound) missing.push('Piper/ses yok');
+    ui.health.textContent = missing.length ? 'Eksik: ' + missing.join(', ') : 'Yerel · ' + h.ollamaModel;
+    ui.health.classList.toggle('warn', missing.length > 0);
+    ui.health.title = 'Veri klasörü: ' + h.dataDirectory;
+  }).catch(() => { ui.health.textContent = 'Sunucuya ulaşılamadı'; ui.health.classList.add('warn'); });
+
+  // ------------------------------------------------------------------
+  // Küre: duruma ve sese tepki veren canlı bir form (canvas 2D)
+  // ------------------------------------------------------------------
+  const canvas = $('orb'), g = canvas.getContext('2d');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const palette = {
+    off:       [[95,170,165], [105,100,200]],
+    idle:      [[110,215,200], [120,110,255]],
+    awake:     [[140,255,235], [110,190,255]],
+    capturing: [[150,255,235], [100,200,255]],
+    thinking:  [[150,130,255], [230,120,220]],
+    speaking:  [[255,190,140], [130,230,210]]
+  };
+  let colA = [110,215,200], colB = [120,110,255], energy = 0, spin = 0, t0 = performance.now();
+
+  function resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), r = canvas.getBoundingClientRect();
+    canvas.width = r.width * dpr; canvas.height = r.height * dpr;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  addEventListener('resize', resize); resize();
+
+  const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+  const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+
+  function measureOut() {
+    if (!analyser) return 0;
+    analyser.getByteTimeDomainData(levelBuf);
+    let s = 0; for (let i = 0; i < levelBuf.length; i++) { const x = (levelBuf[i] - 128) / 128; s += x * x; }
+    return Math.min(1, Math.sqrt(s / levelBuf.length) * 5);
+  }
+
+  function frame(now) {
+    const t = (now - t0) / 1000;
+    const w = canvas.clientWidth, h = canvas.clientHeight, cx = w / 2, cy = h / 2, base = Math.min(w, h) * 0.27;
+    const [ta, tb] = palette[mode] || palette.idle;
+    colA = mix(colA, ta, 0.05); colB = mix(colB, tb, 0.05);
+
+    outLevel = outLevel * 0.6 + measureOut() * 0.4;
+    const target = mode === 'speaking' ? outLevel
+                 : (mode === 'capturing' || mode === 'awake') ? micLevel * 1.4
+                 : mode === 'thinking' ? 0.25 + 0.1 * Math.sin(t * 5)
+                 : micLevel * 0.35;
+    energy += (target - energy) * 0.15;
+    spin += (mode === 'thinking' ? 0.035 : 0.006) * (reduceMotion ? 0.2 : 1);
+
+    g.clearRect(0, 0, w, h);
+
+    // Dış hale
+    const halo = g.createRadialGradient(cx, cy, base * 0.4, cx, cy, base * (2.0 + energy * 0.8));
+    halo.addColorStop(0, rgba(colA, 0.22 + energy * 0.25));
+    halo.addColorStop(0.5, rgba(colB, 0.08 + energy * 0.1));
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = halo; g.fillRect(0, 0, w, h);
+
+    // Uyanıkken genişleyen halka
+    if (mode === 'awake') {
+      const p = (t * 0.9) % 1;
+      g.strokeStyle = rgba(colA, 0.35 * (1 - p)); g.lineWidth = 1.5;
+      g.beginPath(); g.arc(cx, cy, base * (1.15 + p * 0.7), 0, Math.PI * 2); g.stroke();
+    }
+
+    // Katmanlı, dalgalanan küre
+    g.globalCompositeOperation = 'lighter';
+    for (let layer = 0; layer < 4; layer++) {
+      const amp = (0.035 + energy * 0.16) * (1 + layer * 0.35);
+      const breathe = reduceMotion ? 1 : 1 + 0.025 * Math.sin(t * 1.2 + layer);
+      const r0 = base * breathe * (1 - layer * 0.07) * (1 + energy * 0.12);
+      g.beginPath();
+      const steps = 120;
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const n = Math.sin(a * 3 + t * 1.3 + layer * 1.7 + spin * 4) * 0.5
+                + Math.sin(a * 5 - t * 0.9 + layer * 0.6) * 0.3
+                + Math.sin(a * 2 + t * 0.6 - spin * 2) * 0.2;
+        const r = r0 * (1 + n * amp);
+        const x = cx + Math.cos(a + spin * (layer % 2 ? -1 : 1)) * r;
+        const y = cy + Math.sin(a + spin * (layer % 2 ? -1 : 1)) * r;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.closePath();
+      const grad = g.createRadialGradient(cx - r0 * 0.3, cy - r0 * 0.35, r0 * 0.1, cx, cy, r0 * 1.1);
+      const c1 = layer % 2 ? colB : colA, c2 = layer % 2 ? colA : colB;
+      grad.addColorStop(0, rgba(mix(c1, [255,255,255], 0.35), 0.30));
+      grad.addColorStop(0.6, rgba(c1, 0.16));
+      grad.addColorStop(1, rgba(c2, 0.04));
+      g.fillStyle = grad; g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+
+    // Parlak çekirdek
+    const core = g.createRadialGradient(cx, cy, 0, cx, cy, base * 0.55);
+    core.addColorStop(0, 'rgba(255,255,255,' + (0.55 + energy * 0.35) + ')');
+    core.addColorStop(0.35, rgba(colA, 0.25));
+    core.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = core; g.beginPath(); g.arc(cx, cy, base * 0.55, 0, Math.PI * 2); g.fill();
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  setMode('off');
+  ui.state.textContent = ' ';
+})();
+</script>
+</body>
+</html>

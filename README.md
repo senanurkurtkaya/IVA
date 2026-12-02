@@ -152,7 +152,15 @@ dotnet run --project Iva.Api --launch-profile http
 - Sonra **"IVA, hesap makinesini aç"** gibi tek cümleyle konuşabilirsin. Yalnızca "IVA" dersen kısa bir zil
   çalar ve IVA 8 saniye boyunca sıradaki cümleni dinler. IVA bir soru sorduysa ("…açmamı ister misin?")
   yine 8 saniye "IVA" demeden cevap verebilirsin.
-- Nasıl çalışır: Tarayıcı ses seviyesine bakarak konuşma bölümlerini ayırır ve her bölümü yalnızca yerel IVA
+- **"IVA"yı sesine alıştır (önerilir):** Ayarlar → "Sesimi tanıt" → 5 kez "IVA" de. Bundan sonra "IVA" kontrolü
+  tamamen tarayıcıda, sesinin parmak izine (MFCC + DTW) bakılarak birkaç milisaniyede yapılır. "IVA" ile
+  başlamayan sesler tarayıcıdan **hiç çıkmaz**, Whisper çalışmaz; dış sesler işlemciyi yormaz. Yalnızca
+  "IVA"dan sonraki kısım Whisper'a gider. Sesin kaydedilmez; sayısal parmak izleri
+  `%LOCALAPPDATA%\IVA\wake-profile.json` dosyasında durur. Çok kolay ya da çok zor uyanıyorsa
+  Ayarlar → Hassasiyet'i değiştir (Tanılama açıkken her denemenin skoru geçmiş panelinde görünür).
+  Bilinen sınırlar: "IVA" cümlenin **başında** olmalı ("Hey IVA" tanınmaz). "Eva", "Ivan" gibi çok benzeyen
+  isimler IVA'yı uyandırabilir; bu durumda IVA sadece cevap verir, izinli liste dışında bir şey yapmaz.
+- Ses profili yoksa: Tarayıcı ses seviyesine bakarak konuşma bölümlerini ayırır ve her bölümü yalnızca yerel IVA
   sunucusuna (`/api/ai/listen`) gönderir. Whisper metne çevirir; cümle "IVA" (veya "İva", "Hey IVA") ile
   başlamıyorsa metin hiçbir yere yazılmadan atılır. Hiçbir ses harici bir servise gitmez.
   Tarayıcının hazır ses tanıması (Web Speech API) bilinçli olarak kullanılmadı; Chrome ve Edge sesi buluta gönderir.
@@ -183,6 +191,7 @@ Güvenlik ve davranış:
 | Uç nokta | Açıklama |
 |---|---|
 | `POST /api/ai/chat` | `{ "sessionId": "…" (isteğe bağlı), "message": "…" }` → `{ sessionId, reply, action, actionSucceeded }` |
+| `GET/PUT/DELETE /api/wake/profile` | "IVA" ses profili (MFCC şablonları ve eşik) |
 | `POST /api/ai/listen` | multipart: `audio`, `sessionId`, `awake` → `status`: `ignored` / `wake` / `empty` / `reply` (+ yanıt ve ses) |
 | `POST /api/ai/voice` | multipart: `audio` (16 kHz mono WAV), `sessionId` → `{ transcript, reply, audioBase64, speechError, … }` |
 | `POST /api/ai/speak` | `{ "text": "…" }` → `audio/wav` |

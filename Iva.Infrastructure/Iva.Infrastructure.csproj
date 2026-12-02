@@ -20,6 +20,8 @@
     <!-- whisper.cpp .NET bağlaması (MIT). Runtime paketi Windows x64 CPU kütüphanesini içerir. -->
     <PackageReference Include="Whisper.net" Version="1.9.0" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.0" />
+    <!-- Ekran kartı (Vulkan, ör. Intel Iris Xe) varsa Whisper önce bunu kullanır; yoksa yukarıdaki CPU sürümüne düşer. -->
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.0" />
   </ItemGroup>
 
 </Project>

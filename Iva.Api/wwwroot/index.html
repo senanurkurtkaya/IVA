@@ -143,6 +143,31 @@
   }
   .intro-card .alt { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 14px; text-decoration: underline; }
 
+  /* Ses profili ve tanıtma ekranı */
+  .settings hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
+  .profile-row { display: flex; flex-direction: column; gap: 8px; }
+  .profile-row .status { color: var(--muted); font-size: 13px; }
+  .profile-row .btns { display: flex; gap: 8px; }
+  .profile-row input[type=range] { width: 100%; accent-color: var(--accent); }
+  .hint-chip {
+    position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); z-index: 4; display: none;
+    padding: 10px 16px; border-radius: 999px; background: rgba(127,224,208,.12); border: 1px solid rgba(127,224,208,.3);
+    color: var(--ink); font-size: 14px; cursor: pointer; backdrop-filter: blur(12px);
+  }
+  .hint-chip.show { display: block; }
+  .enroll { position: fixed; inset: 0; z-index: 11; display: none; place-items: center; background: rgba(7,8,12,.82); backdrop-filter: blur(10px); }
+  .enroll.open { display: grid; }
+  .enroll-card { text-align: center; max-width: 440px; padding: 28px; }
+  .enroll-card h2 { font-weight: 300; font-size: 26px; margin: 0 0 10px; }
+  .enroll-card p { color: var(--muted); line-height: 1.6; margin: 0 0 22px; }
+  .enroll-word { font-size: 64px; font-weight: 200; letter-spacing: .4em; padding-left: .4em; margin: 8px 0 18px; transition: color .2s, text-shadow .2s; }
+  .enroll-word.hot { color: var(--accent); text-shadow: 0 0 30px rgba(127,224,208,.6); }
+  .dots { display: flex; gap: 12px; justify-content: center; margin-bottom: 18px; }
+  .dots i { width: 12px; height: 12px; border-radius: 50%; background: rgba(255,255,255,.14); transition: background .3s, box-shadow .3s; }
+  .dots i.on { background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  .enroll-msg { min-height: 22px; font-size: 14px; color: var(--muted); margin-bottom: 18px; }
+  .enroll-msg.err { color: var(--warm); }
+
   @media (prefers-reduced-motion: reduce) { .aurora span { animation: none; } }
   @media (max-width: 600px) { header { padding: 16px; } .chip { display: none; } }
 </style>
@@ -203,6 +228,31 @@
     <span class="switch"><input type="checkbox" id="chimeToggle" checked><span></span></span></label>
   <label class="toggle"><span>Tanılama<small>Yok sayılan cümleleri geçmiş panelinde gösterir. Yalnızca geliştirme modunda çalışır.</small></span>
     <span class="switch"><input type="checkbox" id="debugToggle"><span></span></span></label>
+  <hr>
+  <div class="profile-row">
+    <span>“IVA” ses profili</span>
+    <span class="status" id="profileStatus">Yükleniyor…</span>
+    <label class="status" for="sensitivity">Hassasiyet <span id="sensitivityValue"></span></label>
+    <input type="range" id="sensitivity" min="0.75" max="1.25" step="0.05" value="0.95">
+    <div class="btns">
+      <button class="text-btn" id="enrollBtn" type="button">Sesimi tanıt</button>
+      <button class="text-btn" id="deleteProfileBtn" type="button">Sil</button>
+    </div>
+  </div>
+</div>
+
+<button class="hint-chip" id="enrollHint" type="button">“IVA”yı sesine alıştır → daha hızlı ve dış seslere kapalı</button>
+
+<div class="enroll" id="enroll" role="dialog" aria-modal="true" aria-labelledby="enrollTitle">
+  <div class="enroll-card">
+    <h2 id="enrollTitle">IVA'ya sesini tanıt</h2>
+    <p>Her seferinde normal sesinle sadece <strong>“IVA”</strong> de ve bir saniye bekle.<br>
+       Sesin kaydedilmez; yalnızca sayısal “ses parmak izi” bu bilgisayarda saklanır.</p>
+    <div class="enroll-word" id="enrollWord">IVA</div>
+    <div class="dots" id="enrollDots"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="enroll-msg" id="enrollMsg">Dinliyorum…</div>
+    <button class="text-btn" id="enrollCancel" type="button">Vazgeç</button>
+  </div>
 </div>
 
 <div class="intro" id="intro">
@@ -216,6 +266,7 @@
   </div>
 </div>
 
+<script src="js/wakeword.js"></script>
 <script>
 (() => {
   'use strict';
@@ -223,7 +274,8 @@
   const ui = {
     state: $('state'), capUser: $('capUser'), capIva: $('capIva'), capMeta: $('capMeta'), capError: $('capError'),
     text: $('text'), sendBtn: $('sendBtn'), micBtn: $('micBtn'), log: $('log'), health: $('health'),
-    wake: $('wakeToggle'), voice: $('voiceToggle'), chime: $('chimeToggle'), debug: $('debugToggle')
+    wake: $('wakeToggle'), voice: $('voiceToggle'), chime: $('chimeToggle'), debug: $('debugToggle'),
+    sensitivity: $('sensitivity')
   };
 
   // ------------------------------------------------------------------
@@ -241,7 +293,10 @@
   let awakeUntil = 0;
   let segmentAwake = false;     // kayıt başladığında IVA uyanık mıydı
   let micReady = false;
-  let checking = false;          // uyanık değilken duyulan bir cümlenin "IVA" içerip içermediğine bakılıyor
+  let checking = false;
+  let wakeProfile = null;          // "IVA" ses profili (yoksa sunucudaki Whisper kontrolü kullanılır)
+  let enrolling = null;            // tanıtma sürerken: { recordings: [] }
+  const ENROLL_COUNT = 5;          // uyanık değilken duyulan bir cümlenin "IVA" içerip içermediğine bakılıyor
 
   const labels = {
     off: 'Yazarak konuşabilirsin',
@@ -429,7 +484,7 @@
       // IVA meşgulken dinleme
       if (checking || mode === 'thinking' || mode === 'speaking' || mode === 'off' || Date.now() < echoGuardUntil) { resetVad(); return; }
       // Uyandırma kapalıysa yalnızca uyanıkken dinle
-      if (!ui.wake.checked && !isAwake() && !vad.speaking) { resetVad(); return; }
+      if (!enrolling && !ui.wake.checked && !isAwake() && !vad.speaking) { resetVad(); return; }
 
       const copy = new Float32Array(data);
       // Uyanıkken (IVA demeden dinlerken) eşik biraz daha yüksek: oda gürültüsü konuşma sanılmasın.
@@ -457,9 +512,10 @@
         const voiced = vad.speechMs - vad.silentMs;
         const chunks = vad.chunks;
         resetVad();
-        if (voiced < MIN_SPEECH_MS) { setMode(isAwake() ? 'awake' : 'idle'); return; }
-        const wav = encodeWav(downsample(merge(chunks), c.sampleRate, TARGET_RATE), TARGET_RATE);
-        sendSegment(wav, segmentAwake || isAwake());
+        // Yerel "IVA" kontrolü varken kısa bir "IVA" (≈0,3 sn) da değerlendirilsin.
+        const minMs = (enrolling || (wakeProfile && ui.wake.checked && !isAwake())) ? 250 : MIN_SPEECH_MS;
+        if (voiced < minMs) { setMode(isAwake() ? 'awake' : 'idle'); return; }
+        handleSegment(downsample(merge(chunks), c.sampleRate, TARGET_RATE), segmentAwake || isAwake());
       }
     };
 
@@ -502,6 +558,107 @@
     e.preventDefault();
     stopPushToTalk();
   });
+
+  // Bir konuşma bölümü bitti: tanıtma, yerel "IVA" kontrolü ya da sunucuya gönderme.
+  function handleSegment(samples, awake) {
+    if (enrolling) { addEnrollment(samples); return; }
+
+    if (awake || !ui.wake.checked || !wakeProfile) {
+      sendSegment(encodeWav(samples, TARGET_RATE), awake);
+      return;
+    }
+
+    // Ses profili var: "IVA" kontrolü tamamen tarayıcıda, milisaniyeler içinde.
+    const t = performance.now();
+    const r = IvaWake.detect(wakeProfile, samples, Number(ui.sensitivity.value));
+    const ms = Math.round(performance.now() - t);
+    if (ui.debug.checked) {
+      logBubble('user', (r.match ? '✓ IVA' : '✗ IVA değil') + ' · skor ' + r.score.toFixed(2) + ' / eşik ' + r.threshold.toFixed(2),
+        'yerel kontrol · ' + ms + ' ms');
+    }
+    if (!r.match) { setMode('idle'); return; }   // ses tarayıcıdan hiç çıkmadı
+
+    const rest = samples.subarray(r.restStart);
+    if (IvaWake.voicedMs(rest) >= 400) {
+      // "IVA, nasılsın" → yalnızca "nasılsın" kısmı Whisper'a gider
+      if (ui.chime.checked) chime();
+      sendSegment(encodeWav(rest, TARGET_RATE), true);
+    } else {
+      setMode('idle'); wakeUp();
+    }
+  }
+
+  // ---------- "IVA" tanıtma ----------
+  function openEnroll() {
+    if (!micReady) { showError('Önce mikrofonu aç: “IVA\'yı uyandır” düğmesine bas.'); return; }
+    enrolling = { recordings: [] };
+    awakeUntil = 0; setMode('idle');
+    $('enroll').classList.add('open');
+    $('settings').classList.remove('open');
+    renderEnroll('Dinliyorum… “IVA” de.');
+  }
+
+  function closeEnroll() {
+    enrolling = null;
+    $('enroll').classList.remove('open');
+    setMode(micReady ? 'idle' : 'off');
+  }
+
+  function renderEnroll(msg, isError) {
+    const n = enrolling ? enrolling.recordings.length : 0;
+    [...$('enrollDots').children].forEach((d, i) => d.classList.toggle('on', i < n));
+    const m = $('enrollMsg'); m.textContent = msg; m.classList.toggle('err', !!isError);
+  }
+
+  function addEnrollment(samples) {
+    const { start, end } = IvaWake.speechBounds(samples);
+    const ms = (end - start) / TARGET_RATE * 1000;
+    setMode('idle');
+    if (ms < 150) { renderEnroll('Çok kısaydı, bir daha “IVA” de.', true); return; }
+    if (ms > 1500) { renderEnroll('Uzun geldi; sadece “IVA” de, başka bir şey ekleme.', true); return; }
+    enrolling.recordings.push(samples.slice());
+    const word = $('enrollWord'); word.classList.add('hot'); setTimeout(() => word.classList.remove('hot'), 350);
+    const left = ENROLL_COUNT - enrolling.recordings.length;
+    if (left > 0) { renderEnroll('Güzel! ' + left + ' kez daha.'); return; }
+    finishEnroll();
+  }
+
+  async function finishEnroll() {
+    try {
+      const profile = IvaWake.buildProfile(enrolling.recordings);
+      const res = await fetch('/api/wake/profile', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(profile)
+      });
+      if (!res.ok) throw new Error(await readError(res));
+      wakeProfile = IvaWake.loadProfile(profile);
+      renderEnroll('Tamam! Artık seni tanıyorum.');
+      updateProfileUi();
+      setTimeout(closeEnroll, 1100);
+      showIva('Sesini öğrendim. Bundan sonra “IVA” demen yeterli.');
+    } catch (e) {
+      enrolling.recordings = [];
+      renderEnroll('Kaydedemedim: ' + e.message + ' Baştan deneyelim, “IVA” de.', true);
+    }
+  }
+
+  function updateProfileUi() {
+    $('profileStatus').textContent = wakeProfile
+      ? 'Hazır · ' + wakeProfile.templates.length + ' kayıt · ' + new Date(wakeProfile.createdAt).toLocaleDateString('tr-TR')
+      : 'Yok · “IVA” şu an Whisper ile aranıyor (yavaş)';
+    $('deleteProfileBtn').disabled = !wakeProfile;
+    $('enrollBtn').textContent = wakeProfile ? 'Yeniden tanıt' : 'Sesimi tanıt';
+    $('enrollHint').classList.toggle('show', micReady && !wakeProfile && ui.wake.checked);
+    $('sensitivityValue').textContent = '×' + Number(ui.sensitivity.value).toFixed(2);
+  }
+
+  async function loadWakeProfile() {
+    try {
+      const res = await fetch('/api/wake/profile');
+      wakeProfile = res.status === 200 ? IvaWake.loadProfile(await res.json()) : null;
+    } catch { wakeProfile = null; }
+    try { const v = localStorage.getItem('iva.sensitivity'); if (v) ui.sensitivity.value = v; } catch { }
+    updateProfileUi();
+  }
 
   function resetVad() { vad.speaking = false; vad.chunks = []; vad.silentMs = 0; vad.speechMs = 0; }
 
@@ -697,6 +854,7 @@
     try {
       await startMic();
       setMode('idle');
+      updateProfileUi();
     } catch (e) {
       micReady = false;
       setMode('off');
@@ -729,6 +887,20 @@
     ui.log.innerHTML = '<div class="empty-log">Yeni oturum. “IVA” diye seslen ya da bir şey yaz.</div>';
     showUser(''); showIva(''); ui.capError.textContent = '';
   });
+
+  $('enrollBtn').addEventListener('click', openEnroll);
+  $('enrollHint').addEventListener('click', openEnroll);
+  $('enrollCancel').addEventListener('click', closeEnroll);
+  $('deleteProfileBtn').addEventListener('click', async () => {
+    await fetch('/api/wake/profile', { method: 'DELETE' }).catch(() => {});
+    wakeProfile = null; updateProfileUi();
+  });
+  ui.sensitivity.addEventListener('input', () => {
+    try { localStorage.setItem('iva.sensitivity', ui.sensitivity.value); } catch { }
+    updateProfileUi();
+  });
+  ui.wake.addEventListener('change', updateProfileUi);
+  loadWakeProfile();
 
   fetch('/api/health').then((r) => r.json()).then((h) => {
     const missing = [];
